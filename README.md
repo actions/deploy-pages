@@ -54,12 +54,27 @@ jobs:
 | `reporting_interval` | `false` | `"5000"` | Initial time in milliseconds between deployment status reports. Successful non-terminal polls use exponential backoff up to 30 seconds, or the configured interval when higher, with ±20% jitter. Error backoff is added separately (default: 5 seconds). |
 | `artifact_name` | `false` | `"github-pages"` | The name of the artifact to deploy |
 | `preview` | `false` | `"false"` | Is this attempting to deploy a pull request as a GitHub Pages preview site? (NOTE: This feature is only in alpha currently and is not available to the public!) |
+| `page_diff` | `false` | | Small site-relative unified Git diff for selecting HTML smoke test targets |
 
 ### Outputs 📤
 
 | Output | Description |
 | ------ | ----------- |
 | `page_url` | The URL of the deployed Pages site |
+| `changed_pages` | JSON array of deployed URLs and first added HTML line numbers when `page_diff` is supplied |
+
+For a static site whose HTML paths match the deployed artifact, a build job can
+capture a small `git diff --relative --no-color --unified=0 BASE HEAD -- '*.html'`
+from the site root and pass it through a job output as `page_diff`. The deployment
+job does not need a checkout. After success, a smoke test can read
+`steps.deployment.outputs.changed_pages` as JSON, for example
+`[{"url":"https://example.github.io/project/about/","line":7}]` for an
+addition in `about/index.html`. The line refers to the HTML source in the diff.
+
+Supply only small public diffs, since action inputs may appear in logs and are
+subject to runner size limits. Use standard Git path prefixes. Quoted paths,
+deletions without additions and generated route rewrites are unsupported. The
+action does not fetch or verify the resulting URLs.
 
 ### Environment Variables 🌎
 

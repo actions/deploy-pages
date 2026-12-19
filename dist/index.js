@@ -149856,6 +149856,44 @@ module.exports = {
 
 /***/ }),
 
+/***/ 68769:
+/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+
+const { patchCoordinates } = __nccwpck_require__(56897)
+
+// Derive targets under the deployed project root, never from an absolute URL
+// in the diff. Only inspect headers before the first hunk in each file.
+function changedPages(pageUrl, diff) {
+  const pages = []
+  const base = new URL(pageUrl)
+  for (const file of diff.split(/^diff --git /m).slice(1)) {
+    const firstHunk = file.indexOf('\n@@ ')
+    if (firstHunk < 0) continue
+    const header = file.slice(0, firstHunk)
+    const name = /^\+\+\+ b\/([^\r\n\t]+\.html)\t?\r?$/m.exec(header)?.[1]
+    if (!name || name.includes('\\')) continue
+    const parts = name.split('/')
+    if (parts.some(part => !part || part === '.' || part === '..')) continue
+    for (const row of patchCoordinates(file.slice(firstHunk + 1))) {
+      if (row.type !== 'added') continue
+      if (parts[parts.length - 1] === 'index.html') parts.pop()
+      const target = new URL(base)
+      target.pathname =
+        base.pathname.replace(/\/?$/, '/') +
+        parts.map(encodeURIComponent).join('/') +
+        (name.endsWith('/index.html') ? '/' : '')
+      pages.push({ url: target.href, line: row.newLine })
+      break
+    }
+  }
+  return pages
+}
+
+module.exports = { changedPages }
+
+
+/***/ }),
+
 /***/ 38454:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
@@ -160272,6 +160310,61 @@ module.exports = index;
 
 /***/ }),
 
+/***/ 56897:
+/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+
+"use strict";
+__nccwpck_require__.r(__webpack_exports__);
+/* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   "patchCoordinates": () => (/* binding */ patchCoordinates)
+/* harmony export */ });
+/**
+ * Iterate actual rows of a single-file unified patch, including partial host API hunks.
+ * The iterator does not assert completeness or validate the patch against a commit.
+ */
+function* patchCoordinates(patch) {
+  if (typeof patch !== 'string') throw new TypeError('expected a file patch')
+  let left = 0, right = 0, oldLine = 0, newLine = 0
+  let cursor = 0
+  while (cursor < patch.length) {
+    const end = patch.indexOf('\n', cursor)
+    const row = patch.slice(cursor, end === -1 ? patch.length : end).replace(/\r$/, '')
+    cursor = end === -1 ? patch.length : end + 1
+    if (row.startsWith('@@')) {
+      left = right = 0
+      const h = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(row)
+      if (!h) continue
+      oldLine = Number(h[1])
+      newLine = Number(h[3])
+      left = Number(h[2] ?? 1)
+      right = Number(h[4] ?? 1)
+      if ((left && !oldLine) || (right && !newLine) ||
+          !Number.isSafeInteger(oldLine + left) || !Number.isSafeInteger(newLine + right)) {
+        left = right = 0
+      }
+      continue
+    }
+    if ((!left && !right) || row.startsWith('\\')) continue
+    if (row.startsWith('+') && right) {
+      right--
+      yield { type: 'added', oldLine: null, newLine: newLine++ }
+    } else if (row.startsWith('-') && left) {
+      left--
+      yield { type: 'removed', oldLine: oldLine++, newLine: null }
+    } else if ((row.startsWith(' ') || row === '') && left && right) {
+      // diff.suppressBlankEmpty drops the prefix on empty context lines.
+      left--
+      right--
+      yield { type: 'context', oldLine: oldLine++, newLine: newLine++ }
+    } else {
+      left = right = 0
+    }
+  }
+}
+
+
+/***/ }),
+
 /***/ 39839:
 /***/ ((module) => {
 
@@ -160332,6 +160425,34 @@ module.exports = JSON.parse('[[[0,44],"disallowed_STD3_valid"],[[45,46],"valid"]
 /******/ 	}
 /******/ 	
 /************************************************************************/
+/******/ 	/* webpack/runtime/define property getters */
+/******/ 	(() => {
+/******/ 		// define getter functions for harmony exports
+/******/ 		__nccwpck_require__.d = (exports, definition) => {
+/******/ 			for(var key in definition) {
+/******/ 				if(__nccwpck_require__.o(definition, key) && !__nccwpck_require__.o(exports, key)) {
+/******/ 					Object.defineProperty(exports, key, { enumerable: true, get: definition[key] });
+/******/ 				}
+/******/ 			}
+/******/ 		};
+/******/ 	})();
+/******/ 	
+/******/ 	/* webpack/runtime/hasOwnProperty shorthand */
+/******/ 	(() => {
+/******/ 		__nccwpck_require__.o = (obj, prop) => (Object.prototype.hasOwnProperty.call(obj, prop))
+/******/ 	})();
+/******/ 	
+/******/ 	/* webpack/runtime/make namespace object */
+/******/ 	(() => {
+/******/ 		// define __esModule on exports
+/******/ 		__nccwpck_require__.r = (exports) => {
+/******/ 			if(typeof Symbol !== 'undefined' && Symbol.toStringTag) {
+/******/ 				Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
+/******/ 			}
+/******/ 			Object.defineProperty(exports, '__esModule', { value: true });
+/******/ 		};
+/******/ 	})();
+/******/ 	
 /******/ 	/* webpack/runtime/node module decorator */
 /******/ 	(() => {
 /******/ 		__nccwpck_require__.nmd = (module) => {
@@ -160389,6 +160510,12 @@ async function main() {
     core.setOutput('page_url', pageUrl)
 
     await deployment.check()
+
+    const diff = core.getInput('page_diff', { trimWhitespace: false })
+    if (diff && pageUrl) {
+      const { changedPages } = __nccwpck_require__(68769)
+      core.setOutput('changed_pages', changedPages(pageUrl, diff))
+    }
   } catch (error) {
     core.setFailed(error)
   }
