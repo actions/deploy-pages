@@ -29,6 +29,11 @@ inputs:
     description: 'Is this attempting to deploy a pull request as a GitHub Pages preview site? (NOTE: This feature is only in alpha currently and is not available to the public!)'
     required: false
     default: 'false'
+  page_diff:
+    description: 'Small site-relative Git diff for identifying HTML smoke test targets'
+    required: false
 outputs:
+  changed_pages:
+    description: 'JSON array of deployed HTML URLs and first added line numbers when page_diff is supplied'
   page_url:
     description: 'URL to deployed GitHub Pages'

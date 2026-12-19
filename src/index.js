@@ -38,6 +38,12 @@ async function main() {
     core.setOutput('page_url', pageUrl)
 
     await deployment.check()
+
+    const diff = core.getInput('page_diff', { trimWhitespace: false })
+    if (diff && pageUrl) {
+      const { changedPages } = require('./internal/changed-pages')
+      core.setOutput('changed_pages', changedPages(pageUrl, diff))
+    }
   } catch (error) {
     core.setFailed(error)
   }
